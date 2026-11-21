@@ -497,6 +497,14 @@ def RunCMake(context, force, extraArgs = None, installDir = None):
     # Append extra argument controlling libstdc++ ABI if specified.
     AppendCXX11ABIArg("-DCMAKE_CXX_FLAGS", context, extraArgs)
 
+    # CMake 4.x removed compatibility with cmake_minimum_required(VERSION)
+    # values below 3.5, which some third-party projects haven't been updated
+    # for yet (e.g., the yaml-cpp version vendored by OpenColorIO). Setting
+    # this in the environment rather than as a -D argument ensures it also
+    # applies to ExternalProject sub-builds. Older CMake versions ignore it.
+    env = os.environ.copy()
+    env.setdefault("CMAKE_POLICY_VERSION_MINIMUM", "3.5")
+
     with CurrentWorkingDirectory(buildDir):
         Run(('{} '.format('emcmake.bat' if Windows() else 'emcmake') if context.targetWasm else '') +
             'cmake '
@@ -515,14 +523,16 @@ def RunCMake(context, force, extraArgs = None, installDir = None):
                     osx_rpath=(osx_rpath or ""),
                     generator=(generator or ""),
                     toolset=(toolset or ""),
-                    extraArgs=(" ".join(extraArgs) if extraArgs else "")))
+                    extraArgs=(" ".join(extraArgs) if extraArgs else "")),
+            env=env)
 
         # As of CMake 3.12, the -j parameter for `cmake --build` allows
         # specifying the number of parallel build jobs, forwarding it to the
         # underlying native build tool.
         Run(('{} '.format('emmake.bat' if Windows() else 'emmake') if context.targetWasm else '') +
             "cmake --build . --config {config} --target install -j {numJobs}"
-            .format(config=config, numJobs=context.numJobs))
+            .format(config=config, numJobs=context.numJobs),
+            env=env)
 
 def GetCMakeVersion():
     """
